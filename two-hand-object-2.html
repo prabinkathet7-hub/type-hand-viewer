@@ -1,0 +1,427 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Two-Hand Object</title>
+<style>
+  :root {
+    --ink: #0a0a0f;
+    --accent: #4fd1c5;
+    --accent-dim: #2a7d75;
+    --warn: #f0a05a;
+    --text: #e8e8ef;
+    --text-dim: #7a7a8c;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body {
+    height: 100%;
+    background: radial-gradient(circle at 50% 20%, #171c3d 0%, var(--ink) 60%);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
+    overflow: hidden;
+    touch-action: none;
+  }
+  #stage {
+    position: relative;
+    width: 100%;
+    height: 100%;
+    perspective: 1100px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  #object-wrap {
+    width: 140px;
+    height: 140px;
+    position: relative;
+    transform-style: preserve-3d;
+    will-change: transform;
+  }
+  .face {
+    position: absolute;
+    width: 140px;
+    height: 140px;
+    border: 1.5px solid rgba(255,255,255,0.15);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 13px;
+    font-weight: 700;
+    letter-spacing: 0.05em;
+    color: rgba(255,255,255,0.85);
+    background-size: cover;
+    background-position: center;
+    overflow: hidden;
+    backface-visibility: hidden;
+  }
+  .face span { text-shadow: 0 1px 4px rgba(0,0,0,0.6); }
+  .face.has-photo span { display: none; }
+  .face.front  { background-color: rgba(79,209,197,0.28); transform: translateZ(70px); }
+  .face.back   { background-color: rgba(122,89,128,0.28); transform: rotateY(180deg) translateZ(70px); }
+  .face.right  { background-color: rgba(240,160,90,0.24); transform: rotateY(90deg) translateZ(70px); }
+  .face.left   { background-color: rgba(110,150,240,0.24); transform: rotateY(-90deg) translateZ(70px); }
+  .face.top    { background-color: rgba(240,220,110,0.22); transform: rotateX(90deg) translateZ(70px); }
+  .face.bottom { background-color: rgba(240,110,150,0.22); transform: rotateX(-90deg) translateZ(70px); }
+
+  #photo-btn {
+    position: fixed;
+    top: 18px;
+    left: 50%;
+    transform: translateX(-50%);
+    background: rgba(255,255,255,0.06);
+    border: 1px solid rgba(255,255,255,0.12);
+    color: var(--text);
+    font-size: 11.5px;
+    font-weight: 600;
+    padding: 8px 14px;
+    border-radius: 20px;
+    z-index: 25;
+    backdrop-filter: blur(8px);
+  }
+  #photo-btn:active { background: rgba(79,209,197,0.15); border-color: var(--accent-dim); }
+  #photo-input { display: none; }
+
+  #hud {
+    position: fixed;
+    top: 0; left: 0; right: 0;
+    padding: 18px 20px 10px;
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    z-index: 20;
+  }
+  .eyebrow { font-size: 10.5px; letter-spacing: 0.16em; text-transform: uppercase; color: var(--accent); font-weight: 700; }
+  #hud .title { font-size: 12.5px; color: var(--text-dim); margin-top: 2px; }
+  #status {
+    font-size: 11px;
+    font-weight: 600;
+    padding: 7px 12px;
+    border-radius: 20px;
+    background: rgba(255,255,255,0.06);
+    border: 1px solid rgba(255,255,255,0.1);
+    backdrop-filter: blur(8px);
+    color: var(--text-dim);
+  }
+  #status.active { color: var(--accent); border-color: var(--accent-dim); }
+  #status.warn { color: var(--warn); border-color: rgba(240,160,90,0.35); }
+  #status.partial { color: #e8d47a; border-color: rgba(232,212,122,0.4); }
+
+  #cam-preview {
+    position: fixed;
+    bottom: 18px;
+    left: 18px;
+    width: 108px;
+    height: 144px;
+    border-radius: 12px;
+    overflow: hidden;
+    border: 1px solid rgba(255,255,255,0.15);
+    background: #000;
+    z-index: 20;
+    box-shadow: 0 8px 24px rgba(0,0,0,0.5);
+  }
+  #cam-preview video, #cam-preview canvas {
+    position: absolute; top: 0; left: 0;
+    width: 100%; height: 100%;
+    object-fit: cover;
+    transform: scaleX(-1);
+  }
+
+  #reset-btn {
+    position: fixed;
+    bottom: 22px;
+    right: 20px;
+    background: var(--accent);
+    color: var(--ink);
+    border: none;
+    font-weight: 700;
+    font-size: 12px;
+    padding: 12px 18px;
+    border-radius: 24px;
+    z-index: 20;
+    box-shadow: 0 8px 24px rgba(79,209,197,0.3);
+  }
+
+  #zoom-controls {
+    position: fixed;
+    bottom: 22px;
+    right: 90px;
+    display: flex;
+    gap: 8px;
+    z-index: 20;
+  }
+  #zoom-controls button {
+    width: 42px;
+    height: 42px;
+    border-radius: 50%;
+    background: rgba(255,255,255,0.08);
+    border: 1px solid rgba(255,255,255,0.15);
+    color: var(--text);
+    font-size: 19px;
+    font-weight: 700;
+    backdrop-filter: blur(8px);
+  }
+  #zoom-controls button:active { background: rgba(79,209,197,0.2); border-color: var(--accent-dim); }
+
+  #hint {
+    position: fixed;
+    bottom: 22px;
+    left: 50%;
+    transform: translateX(-50%);
+    max-width: 78vw;
+    font-size: 11px;
+    line-height: 1.5;
+    color: var(--text-dim);
+    background: rgba(18,18,26,0.85);
+    border: 1px solid rgba(255,255,255,0.08);
+    border-radius: 16px;
+    padding: 10px 16px;
+    z-index: 20;
+    text-align: center;
+    transition: opacity 0.4s ease;
+    display: none;
+  }
+  #hint.show { display: block; }
+  #hint.hidden { opacity: 0; pointer-events: none; }
+  #hint b { color: var(--text); }
+</style>
+</head>
+<body>
+
+<div id="hud">
+  <div>
+    <div class="eyebrow">Two-Hand Object</div>
+    <div class="title">hold it with both hands</div>
+  </div>
+  <div id="status">show both hands</div>
+</div>
+
+<button id="photo-btn">📷 Add photos to faces</button>
+<input type="file" id="photo-input" accept="image/*" multiple>
+
+<div id="stage">
+  <div id="object-wrap">
+    <div class="face front" data-face="front"><span>FRONT</span></div>
+    <div class="face back" data-face="back"><span>BACK</span></div>
+    <div class="face right" data-face="right"><span>RIGHT</span></div>
+    <div class="face left" data-face="left"><span>LEFT</span></div>
+    <div class="face top" data-face="top"><span>TOP</span></div>
+    <div class="face bottom" data-face="bottom"><span>BOTTOM</span></div>
+  </div>
+</div>
+
+<div id="hint">Pull hands apart to grow it · move both hands together to turn it · tilt one hand up to roll it. Two fingers on screen also works.</div>
+
+<div id="cam-preview">
+  <video id="video" playsinline autoplay muted></video>
+  <canvas id="overlay"></canvas>
+</div>
+
+<button id="reset-btn">Reset</button>
+<div id="zoom-controls">
+  <button id="zoom-out">−</button>
+  <button id="zoom-in">+</button>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js" crossorigin="anonymous"></script>
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js" crossorigin="anonymous"></script>
+
+<script>
+(function() {
+  const objectWrap = document.getElementById('object-wrap');
+  const statusEl = document.getElementById('status');
+  const videoEl = document.getElementById('video');
+  const overlay = document.getElementById('overlay');
+  const octx = overlay.getContext('2d');
+  const resetBtn = document.getElementById('reset-btn');
+  const hint = document.getElementById('hint');
+  const photoBtn = document.getElementById('photo-btn');
+  const photoInput = document.getElementById('photo-input');
+  const faceOrder = ['front', 'right', 'back', 'left', 'top', 'bottom'];
+
+  photoBtn.addEventListener('click', () => photoInput.click());
+  photoInput.addEventListener('change', (e) => {
+    const files = Array.from(e.target.files).slice(0, 6);
+    if (files.length === 0) return;
+
+    const readers = files.map(file => new Promise(resolve => {
+      const reader = new FileReader();
+      reader.onload = (ev) => resolve(ev.target.result);
+      reader.readAsDataURL(file);
+    }));
+
+    Promise.all(readers).then((dataUrls) => {
+      // Fill all 6 faces, cycling through the provided image(s) if fewer than 6 given
+      faceOrder.forEach((faceKey, i) => {
+        const url = dataUrls[i % dataUrls.length];
+        const faceEl = document.querySelector(`.face[data-face="${faceKey}"]`);
+        if (faceEl) {
+          faceEl.style.backgroundImage = `url(${url})`;
+          faceEl.classList.add('has-photo');
+        }
+      });
+    });
+
+    photoBtn.textContent = '📷 Change photos';
+  });
+
+  let state = { rotX: -18, rotY: 24, rotZ: 0, scale: 1 };
+  let smooth = { rotX: -18, rotY: 24, rotZ: 0, scale: 1 };
+  const SMOOTH = 0.3;
+  const MIN_SCALE = 0.5, MAX_SCALE = 2.6;
+
+  let baseline = null; // captured the moment both hands appear
+  let pendingTouchUpdate = false;
+
+  function applyTransform() {
+    objectWrap.style.transform =
+      `rotateX(${smooth.rotX}deg) rotateY(${smooth.rotY}deg) rotateZ(${smooth.rotZ}deg) scale(${smooth.scale})`;
+  }
+
+  function resetState() {
+    state = { rotX: -18, rotY: 24, rotZ: 0, scale: 1 };
+    baseline = null;
+  }
+  resetBtn.addEventListener('click', resetState);
+
+  document.getElementById('zoom-in').addEventListener('click', () => {
+    state.scale = Math.min(MAX_SCALE, state.scale * 1.18);
+  });
+  document.getElementById('zoom-out').addEventListener('click', () => {
+    state.scale = Math.max(MIN_SCALE, state.scale * 0.84);
+  });
+  document.getElementById('stage').addEventListener('wheel', (e) => {
+    e.preventDefault();
+    const delta = e.deltaY > 0 ? 0.9 : 1.1;
+    state.scale = Math.min(MAX_SCALE, Math.max(MIN_SCALE, state.scale * delta));
+  }, { passive: false });
+
+  function tick() {
+    if (pendingTouchUpdate && pointers.size === 2 && touchBaseline) {
+      const [a, b] = Array.from(pointers.values());
+      const dist = getDist(a, b), angle = getAngle(a, b), mid = getMid(a, b);
+      state.scale = Math.min(MAX_SCALE, Math.max(MIN_SCALE, touchBaseline.scale * (dist / touchBaseline.dist)));
+      state.rotZ = angle - touchBaseline.angle;
+      const dx = (mid.x - touchBaseline.mid.x) / window.innerWidth;
+      const dy = (mid.y - touchBaseline.mid.y) / window.innerHeight;
+      state.rotY = touchBaseline.rotY + dx * 220;
+      state.rotX = touchBaseline.rotX - dy * 220;
+      pendingTouchUpdate = false;
+    }
+    smooth.rotX += (state.rotX - smooth.rotX) * SMOOTH;
+    smooth.rotY += (state.rotY - smooth.rotY) * SMOOTH;
+    smooth.rotZ += (state.rotZ - smooth.rotZ) * SMOOTH;
+    smooth.scale += (state.scale - smooth.scale) * SMOOTH;
+    applyTransform();
+    requestAnimationFrame(tick);
+  }
+  tick();
+
+  // ---- Two-hand camera control ----
+  let handsInstance = null;
+
+  function setStatus(text, cls) {
+    statusEl.textContent = text;
+    statusEl.className = cls || '';
+  }
+
+  if (typeof Hands === 'undefined') {
+    setStatus('tracking unavailable', 'warn');
+  } else {
+    handsInstance = new Hands({ locateFile: (f) => `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${f}` });
+    handsInstance.setOptions({ maxNumHands: 2, modelComplexity: 1, minDetectionConfidence: 0.6, minTrackingConfidence: 0.5 });
+
+    handsInstance.onResults((results) => {
+      overlay.width = videoEl.videoWidth || 320;
+      overlay.height = videoEl.videoHeight || 240;
+      octx.clearRect(0, 0, overlay.width, overlay.height);
+
+      const hands = results.multiHandLandmarks || [];
+      hands.forEach(lm => {
+        octx.fillStyle = '#4fd1c5';
+        [0, 9].forEach(i => {
+          octx.beginPath();
+          octx.arc(lm[i].x * overlay.width, lm[i].y * overlay.height, 4, 0, 7);
+          octx.fill();
+        });
+      });
+
+      if (hands.length < 2) {
+        baseline = null;
+        if (hands.length === 1) {
+          setStatus('one hand — show the other too', 'partial');
+        } else {
+          setStatus('show both hands');
+        }
+        return;
+      }
+
+      setStatus('● both hands tracked', 'active');
+
+      const c1 = hands[0][9], c2 = hands[1][9];
+      // determine which is visually left/right (mirrored camera) for stable mapping
+      const [pL, pR] = c1.x < c2.x ? [c1, c2] : [c2, c1];
+
+      const dist = Math.hypot(pR.x - pL.x, pR.y - pL.y);
+      const mid = { x: (pL.x + pR.x) / 2, y: (pL.y + pR.y) / 2 };
+      const rollAngle = Math.atan2(pR.y - pL.y, pR.x - pL.x) * 180 / Math.PI;
+
+      if (!baseline) {
+        baseline = { dist, mid, roll: rollAngle, rotX: state.rotX, rotY: state.rotY, scale: state.scale };
+      }
+
+      state.scale = Math.min(MAX_SCALE, Math.max(MIN_SCALE, baseline.scale * (dist / baseline.dist)));
+      state.rotZ = -(rollAngle - baseline.roll);
+
+      // moving both hands together (mirrored, so invert x) orbits the object
+      const dx = mid.x - baseline.mid.x;
+      const dy = mid.y - baseline.mid.y;
+      state.rotY = baseline.rotY + dx * 220;
+      state.rotX = baseline.rotX - dy * 220;
+    });
+
+    const camera = new Camera(videoEl, {
+      onFrame: async () => { await handsInstance.send({ image: videoEl }); },
+      width: 320, height: 240, facingMode: 'user'
+    });
+    camera.start().catch(() => {
+      setStatus('camera blocked', 'warn');
+      hint.classList.add('show');
+    });
+  }
+
+  // ---- Touch fallback (two fingers, works without camera) ----
+  let pointers = new Map();
+  let touchBaseline = null;
+
+  function getDist(p1, p2) { return Math.hypot(p2.x - p1.x, p2.y - p1.y); }
+  function getAngle(p1, p2) { return Math.atan2(p2.y - p1.y, p2.x - p1.x) * 180 / Math.PI; }
+  function getMid(p1, p2) { return { x: (p1.x + p2.x) / 2, y: (p1.y + p2.y) / 2 }; }
+
+  document.getElementById('stage').addEventListener('touchstart', (e) => {
+    hint.classList.add('hidden');
+    for (const t of e.changedTouches) pointers.set(t.identifier, { x: t.clientX, y: t.clientY });
+    if (pointers.size === 2) {
+      const [a, b] = Array.from(pointers.values());
+      touchBaseline = { dist: getDist(a, b), angle: getAngle(a, b), mid: getMid(a, b),
+        rotX: state.rotX, rotY: state.rotY, scale: state.scale };
+    }
+  }, { passive: true });
+
+  document.getElementById('stage').addEventListener('touchmove', (e) => {
+    e.preventDefault();
+    for (const t of e.changedTouches) pointers.set(t.identifier, { x: t.clientX, y: t.clientY });
+    if (pointers.size === 2) pendingTouchUpdate = true;
+  }, { passive: false });
+
+  document.getElementById('stage').addEventListener('touchend', (e) => {
+    for (const t of e.changedTouches) pointers.delete(t.identifier);
+    if (pointers.size < 2) touchBaseline = null;
+  });
+
+  setTimeout(() => hint.classList.add('show'), 800);
+})();
+</script>
+
+</body>
+</html>
